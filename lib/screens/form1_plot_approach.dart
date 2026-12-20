@@ -1,4 +1,35 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/photo_attachment_section.dart';
+
+class _RefTreeEntry {
+  final TextEditingController sppCode = TextEditingController();
+  final TextEditingController speciesName = TextEditingController();
+  final TextEditingController distM = TextEditingController();
+  final TextEditingController bearing = TextEditingController();
+
+  Map<String, String> toMap() => {
+        'sppCode': sppCode.text,
+        'speciesName': speciesName.text,
+        'distM': distM.text,
+        'bearing': bearing.text,
+      };
+
+  void loadMap(Map<String, dynamic> map) {
+    sppCode.text = map['sppCode'] ?? '';
+    speciesName.text = map['speciesName'] ?? '';
+    distM.text = map['distM'] ?? '';
+    bearing.text = map['bearing'] ?? '';
+  }
+
+  void dispose() {
+    sppCode.dispose();
+    speciesName.dispose();
+    distM.dispose();
+    bearing.dispose();
+  }
+}
 
 class Form1PlotApproachPage extends StatefulWidget {
   final String gridNumber;
@@ -12,20 +43,67 @@ class Form1PlotApproachPage extends StatefulWidget {
 class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
   final _formKey = GlobalKey<FormState>();
 
-  // Header fields
+  static const _forestGreen = Color(0xFF1B5E20);
+  static const _bgColor = Color(0xFFF3F6F3);
+  static const _cardBorder = Color(0xFFD6E0D6);
+
+  String get _draftKey => 'draft_form1_${widget.gridNumber}';
+  String get _statusKey => 'status_form1_${widget.gridNumber}';
+
+  // Basic Details
   final _forestNameCtrl = TextEditingController();
   final _campNameCtrl = TextEditingController();
 
-  // Section A: Journey by Vehicle
-  final _timeLeftCampCtrl = TextEditingController();
-  final _vehicleDistCtrl = TextEditingController();
-  final _vehicleTimeCtrl = TextEditingController();
-  final _vehicleLatCtrl = TextEditingController();
-  final _vehicleLngCtrl = TextEditingController();
+  // A. Journey by Vehicle
+  final _vehStartTimeCtrl = TextEditingController();
+  final _vehDistCtrl = TextEditingController();
+  final _vehTimeTakenCtrl = TextEditingController();
+  final _vehLatCtrl = TextEditingController();
+  final _vehLongCtrl = TextEditingController();
+  String? _vehicleUsed;
   final _vehicleOtherCtrl = TextEditingController();
-  String _vehicleUsed = 'Jeep/4x4';
 
-  static const List<String> _vehicleOptions = [
+  // B. Journey on Foot
+  final _footStartTimeCtrl = TextEditingController();
+  final _footDistCtrl = TextEditingController();
+  final _plotArrivalCtrl = TextEditingController();
+  final _plotDepartureCtrl = TextEditingController();
+  final _campReturnCtrl = TextEditingController();
+  String _plotStatus = 'Visited - plot laid out, all data collected';
+  final _plotStatusOtherCtrl = TextEditingController();
+
+  // C. Crew (opt)
+  final _crewNavCtrl = TextEditingController();
+  final _crewLayoutCtrl = TextEditingController();
+  final _crewTreeEnumCtrl = TextEditingController();
+  final _crewHeightCtrl = TextEditingController();
+  final _crewBarkCtrl = TextEditingController();
+  final _crewBambooEnumCtrl = TextEditingController();
+  final _crewBambooWtCtrl = TextEditingController();
+  final _crewHerbsCtrl = TextEditingController();
+  final _crewSoilCtrl = TextEditingController();
+
+  // D. Reference Trees
+  final List<_RefTreeEntry> _refTrees = [
+    _RefTreeEntry(),
+    _RefTreeEntry(),
+    _RefTreeEntry(),
+  ];
+
+  // E. If Plot Not Laid Out
+  final _notLaidLatCtrl = TextEditingController();
+  final _notLaidLongCtrl = TextEditingController();
+  String? _notLaidReason;
+  final _notLaidReasonOtherCtrl = TextEditingController();
+
+  // F. Crew Leader & Remarks
+  final _crewLeaderCtrl = TextEditingController();
+  final _remarksCtrl = TextEditingController();
+  final _dateCtrl = TextEditingController();
+
+  List<String> _photoPaths = [];
+
+  static const _vehicleOptions = [
     'Jeep/4x4',
     'Boat',
     'Two-wheeler',
@@ -34,54 +112,15 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
     'Other',
   ];
 
-  // Section B: Journey on Foot
-  final _timeStartFootCtrl = TextEditingController();
-  final _footDistCtrl = TextEditingController();
-  final _timeArrivalCtrl = TextEditingController();
-  final _timeDepartureCtrl = TextEditingController();
-  final _timeReturnCampCtrl = TextEditingController();
-  final _plotStatusOtherCtrl = TextEditingController();
-
-  static const String _laidOutStatus =
-      'Visited - plot laid out, all data collected';
-
-  static const List<String> _plotStatusOptions = [
+  static const _plotStatusOptions = [
     'Visited - plot laid out, all data collected',
     'Visited & described, not laid out (steep slope / obstruction)',
     'Not approached - vicinity visited & described',
     'Not seen/inaccessible',
-    'Other*',
+    'Other',
   ];
-  String _plotStatus = _laidOutStatus;
 
-  // Section C: Crew - Name of person who did the work
-  final _crewCompassingCtrl = TextEditingController();
-  final _crewPlotLaidOutCtrl = TextEditingController();
-  final _crewTreeEnumCtrl = TextEditingController();
-  final _crewHeightCtrl = TextEditingController();
-  final _crewBarkCtrl = TextEditingController();
-  final _crewBambooEnumCtrl = TextEditingController();
-  final _crewBambooWeightCtrl = TextEditingController();
-  final _crewHerbsCtrl = TextEditingController();
-  final _crewSoilCtrl = TextEditingController();
-
-  // Section D: Reference Tree (3 rows)
-  final List<TextEditingController> _refSppCode =
-      List.generate(3, (_) => TextEditingController());
-  final List<TextEditingController> _refSpeciesName =
-      List.generate(3, (_) => TextEditingController());
-  final List<TextEditingController> _refDistance =
-      List.generate(3, (_) => TextEditingController());
-  final List<TextEditingController> _refBearing =
-      List.generate(3, (_) => TextEditingController());
-
-  // Section E: If Plot Not Laid Out
-  final _reachedLatCtrl = TextEditingController();
-  final _reachedLngCtrl = TextEditingController();
-  final _reasonOtherCtrl = TextEditingController();
-  String _notLaidReason = 'Steep slope/cliff';
-
-  static const List<String> _reasonOptions = [
+  static const _notLaidReasonOptions = [
     'Steep slope/cliff',
     'Wild animal risk',
     'River / water body',
@@ -89,10 +128,8 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
     'Other',
   ];
 
-  // Section F: Crew Leader & Remarks
-  final _crewLeaderCtrl = TextEditingController();
-  final _remarksCtrl = TextEditingController();
-  final _dateCtrl = TextEditingController();
+  bool get _isPlotLaidOut =>
+      _plotStatus == 'Visited - plot laid out, all data collected';
 
   @override
   void initState() {
@@ -100,538 +137,584 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
     final now = DateTime.now();
     _dateCtrl.text =
         '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
+    _loadDraft();
   }
+
+  Map<String, dynamic> _toMap() => {
+        'forestName': _forestNameCtrl.text,
+        'campName': _campNameCtrl.text,
+        'vehStartTime': _vehStartTimeCtrl.text,
+        'vehDist': _vehDistCtrl.text,
+        'vehTimeTaken': _vehTimeTakenCtrl.text,
+        'vehLat': _vehLatCtrl.text,
+        'vehLong': _vehLongCtrl.text,
+        'vehicleUsed': _vehicleUsed,
+        'vehicleOther': _vehicleOtherCtrl.text,
+        'footStartTime': _footStartTimeCtrl.text,
+        'footDist': _footDistCtrl.text,
+        'plotArrival': _plotArrivalCtrl.text,
+        'plotDeparture': _plotDepartureCtrl.text,
+        'campReturn': _campReturnCtrl.text,
+        'plotStatus': _plotStatus,
+        'plotStatusOther': _plotStatusOtherCtrl.text,
+        'crewNav': _crewNavCtrl.text,
+        'crewLayout': _crewLayoutCtrl.text,
+        'crewTreeEnum': _crewTreeEnumCtrl.text,
+        'crewHeight': _crewHeightCtrl.text,
+        'crewBark': _crewBarkCtrl.text,
+        'crewBambooEnum': _crewBambooEnumCtrl.text,
+        'crewBambooWt': _crewBambooWtCtrl.text,
+        'crewHerbs': _crewHerbsCtrl.text,
+        'crewSoil': _crewSoilCtrl.text,
+        'refTrees': _refTrees.map((e) => e.toMap()).toList(),
+        'notLaidLat': _notLaidLatCtrl.text,
+        'notLaidLong': _notLaidLongCtrl.text,
+        'notLaidReason': _notLaidReason,
+        'notLaidReasonOther': _notLaidReasonOtherCtrl.text,
+        'crewLeader': _crewLeaderCtrl.text,
+        'remarks': _remarksCtrl.text,
+        'date': _dateCtrl.text,
+        'photoPaths': _photoPaths,
+      };
+
+  Future<void> _loadDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_draftKey);
+    if (raw == null) return;
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    setState(() {
+      _forestNameCtrl.text = data['forestName'] ?? '';
+      _campNameCtrl.text = data['campName'] ?? '';
+      _vehStartTimeCtrl.text = data['vehStartTime'] ?? '';
+      _vehDistCtrl.text = data['vehDist'] ?? '';
+      _vehTimeTakenCtrl.text = data['vehTimeTaken'] ?? '';
+      _vehLatCtrl.text = data['vehLat'] ?? '';
+      _vehLongCtrl.text = data['vehLong'] ?? '';
+      _vehicleUsed = data['vehicleUsed'];
+      _vehicleOtherCtrl.text = data['vehicleOther'] ?? '';
+      _footStartTimeCtrl.text = data['footStartTime'] ?? '';
+      _footDistCtrl.text = data['footDist'] ?? '';
+      _plotArrivalCtrl.text = data['plotArrival'] ?? '';
+      _plotDepartureCtrl.text = data['plotDeparture'] ?? '';
+      _campReturnCtrl.text = data['campReturn'] ?? '';
+      _plotStatus = data['plotStatus'] ?? _plotStatusOptions.first;
+      _plotStatusOtherCtrl.text = data['plotStatusOther'] ?? '';
+      _crewNavCtrl.text = data['crewNav'] ?? '';
+      _crewLayoutCtrl.text = data['crewLayout'] ?? '';
+      _crewTreeEnumCtrl.text = data['crewTreeEnum'] ?? '';
+      _crewHeightCtrl.text = data['crewHeight'] ?? '';
+      _crewBarkCtrl.text = data['crewBark'] ?? '';
+      _crewBambooEnumCtrl.text = data['crewBambooEnum'] ?? '';
+      _crewBambooWtCtrl.text = data['crewBambooWt'] ?? '';
+      _crewHerbsCtrl.text = data['crewHerbs'] ?? '';
+      _crewSoilCtrl.text = data['crewSoil'] ?? '';
+
+      final savedTrees = data['refTrees'] as List<dynamic>? ?? [];
+      for (int i = 0; i < _refTrees.length && i < savedTrees.length; i++) {
+        _refTrees[i].loadMap(savedTrees[i] as Map<String, dynamic>);
+      }
+
+      _notLaidLatCtrl.text = data['notLaidLat'] ?? '';
+      _notLaidLongCtrl.text = data['notLaidLong'] ?? '';
+      _notLaidReason = data['notLaidReason'];
+      _notLaidReasonOtherCtrl.text = data['notLaidReasonOther'] ?? '';
+      _crewLeaderCtrl.text = data['crewLeader'] ?? '';
+      _remarksCtrl.text = data['remarks'] ?? '';
+      if ((data['date'] ?? '').toString().isNotEmpty) {
+        _dateCtrl.text = data['date'];
+      }
+      _photoPaths = List<String>.from(data['photoPaths'] ?? []);
+    });
+  }
+
+  Future<void> _saveDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_draftKey, jsonEncode(_toMap()));
+    await prefs.setString(_statusKey, 'Draft');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Form 1 saved as draft.')),
+    );
+  }
+
+  Future<void> _submitForm() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_photoPaths.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please attach at least 2 photos before submitting.'),
+        ),
+      );
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_draftKey, jsonEncode(_toMap()));
+    await prefs.setString(_statusKey, 'Submitted');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Form 1 submitted successfully!')),
+    );
+    Navigator.pop(context, true);
+  }
+
+  Widget _sectionCard(String title, List<Widget> children) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: _forestGreen,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1, color: Color(0xFFE3EAE3)),
+            ),
+            ...children,
+          ],
+        ),
+      );
+
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1F2933),
+          ),
+        ),
+      );
+
+  Widget _field(
+    String label,
+    TextEditingController ctrl, {
+    TextInputType type = TextInputType.text,
+    bool required = false,
+    int maxLines = 1,
+    String? hint,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(label),
+            TextFormField(
+              controller: ctrl,
+              keyboardType: type,
+              maxLines: maxLines,
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _forestGreen, width: 1.5),
+                ),
+              ),
+              validator: required
+                  ? (v) => (v == null || v.trim().isEmpty) ? 'Required' : null
+                  : null,
+            ),
+          ],
+        ),
+      );
+
+  Widget _dropdown(
+    String label,
+    String? value,
+    List<String> items,
+    ValueChanged<String?> onChanged, {
+    String hint = 'Select an option',
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(label),
+            DropdownButtonFormField<String>(
+              value: value,
+              isExpanded: true,
+              hint: Text(
+                hint,
+                style: const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+              ),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _forestGreen, width: 1.5),
+                ),
+              ),
+              items: items
+                  .map((e) => DropdownMenuItem(
+                        value: e,
+                        child: Text(e, overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: (v) => setState(() => onChanged(v)),
+            ),
+          ],
+        ),
+      );
 
   @override
   void dispose() {
-    final all = [
-      _forestNameCtrl,
-      _campNameCtrl,
-      _timeLeftCampCtrl,
-      _vehicleDistCtrl,
-      _vehicleTimeCtrl,
-      _vehicleLatCtrl,
-      _vehicleLngCtrl,
-      _vehicleOtherCtrl,
-      _timeStartFootCtrl,
-      _footDistCtrl,
-      _timeArrivalCtrl,
-      _timeDepartureCtrl,
-      _timeReturnCampCtrl,
-      _plotStatusOtherCtrl,
-      _crewCompassingCtrl,
-      _crewPlotLaidOutCtrl,
-      _crewTreeEnumCtrl,
-      _crewHeightCtrl,
-      _crewBarkCtrl,
-      _crewBambooEnumCtrl,
-      _crewBambooWeightCtrl,
-      _crewHerbsCtrl,
-      _crewSoilCtrl,
-      ..._refSppCode,
-      ..._refSpeciesName,
-      ..._refDistance,
-      ..._refBearing,
-      _reachedLatCtrl,
-      _reachedLngCtrl,
-      _reasonOtherCtrl,
-      _crewLeaderCtrl,
-      _remarksCtrl,
+    for (final c in [
+      _forestNameCtrl, _campNameCtrl, _vehStartTimeCtrl, _vehDistCtrl,
+      _vehTimeTakenCtrl, _vehLatCtrl, _vehLongCtrl, _vehicleOtherCtrl,
+      _footStartTimeCtrl, _footDistCtrl, _plotArrivalCtrl, _plotDepartureCtrl,
+      _campReturnCtrl, _plotStatusOtherCtrl, _crewNavCtrl, _crewLayoutCtrl,
+      _crewTreeEnumCtrl, _crewHeightCtrl, _crewBarkCtrl, _crewBambooEnumCtrl,
+      _crewBambooWtCtrl, _crewHerbsCtrl, _crewSoilCtrl, _notLaidLatCtrl,
+      _notLaidLongCtrl, _notLaidReasonOtherCtrl, _crewLeaderCtrl, _remarksCtrl,
       _dateCtrl,
-    ];
-    for (final c in all) {
+    ]) {
       c.dispose();
+    }
+    for (final t in _refTrees) {
+      t.dispose();
     }
     super.dispose();
   }
 
-  void _submitForm() {
-    if (_formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Plot Approach Form saved for Grid ${widget.gridNumber}',
-          ),
-          backgroundColor: Theme.of(context).colorScheme.primary,
-        ),
-      );
-      Navigator.pop(context);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final primaryGreen = Theme.of(context).colorScheme.primary;
-    final bool isPlotLaidOut = _plotStatus == _laidOutStatus;
-
     return Scaffold(
+      backgroundColor: _bgColor,
       appBar: AppBar(
         title: const Text('Form 1: Plot Approach'),
+        backgroundColor: _forestGreen,
+        foregroundColor: Colors.white,
+        elevation: 0,
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Grid Number banner
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primaryGreen.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: primaryGreen.withValues(alpha: 0.3),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE5EFE5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFB8CEB8)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Grid Number: ${widget.gridNumber}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: _forestGreen,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Grid Number: ${widget.gridNumber}',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: primaryGreen,
+                  const SizedBox(height: 2),
+                  const Text(
+                    'NWPC 2023 • Items marked (opt) are optional',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF4B5E4B)),
+                  ),
+                ],
+              ),
+            ),
+
+            _sectionCard('Basic Details', [
+              _field('Forest Name', _forestNameCtrl,
+                  hint: 'Enter forest name', required: true),
+              _field('Name of Camp', _campNameCtrl,
+                  hint: 'Enter camp name', required: true),
+            ]),
+
+            _sectionCard('A. Journey by Vehicle', [
+              _field('1. Time left camp (IST)', _vehStartTimeCtrl,
+                  hint: 'HH:MM hrs'),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _field('2. Distance (km)', _vehDistCtrl,
+                        hint: 'e.g., 12.5', type: TextInputType.number),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _field('3. Time taken (hrs)', _vehTimeTakenCtrl,
+                        hint: 'e.g., 0.75', type: TextInputType.number),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 2, bottom: 6),
+                child: Text(
+                  '4. Place reached by vehicle (GPS)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1F2933),
+                  ),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _field('Latitude (N)', _vehLatCtrl,
+                        hint: 'e.g., 15.1394', type: TextInputType.number),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _field('Longitude (E)', _vehLongCtrl,
+                        hint: 'e.g., 76.9214', type: TextInputType.number),
+                  ),
+                ],
+              ),
+              _dropdown(
+                '5. Vehicle used',
+                _vehicleUsed,
+                _vehicleOptions,
+                (v) => _vehicleUsed = v,
+              ),
+              if (_vehicleUsed == 'Other')
+                _field('Specify vehicle', _vehicleOtherCtrl,
+                    hint: 'Enter vehicle type'),
+            ]),
+
+            _sectionCard('B. Journey on Foot', [
+              _field('6. Time started on foot (IST)', _footStartTimeCtrl,
+                  hint: 'HH:MM hrs'),
+              _field('7. Distance on foot (km, 2 dec.)', _footDistCtrl,
+                  hint: 'e.g., 2.45', type: TextInputType.number),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _field('8. Arrival at plot (IST)', _plotArrivalCtrl,
+                        hint: 'HH:MM hrs'),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _field('9. Departure (IST)', _plotDepartureCtrl,
+                        hint: 'HH:MM hrs'),
+                  ),
+                ],
+              ),
+              _field('10. Time returned to camp (IST)', _campReturnCtrl,
+                  hint: 'HH:MM hrs'),
+              _dropdown(
+                '11. Plot status (decides Part D or E)',
+                _plotStatus,
+                _plotStatusOptions,
+                (v) => _plotStatus = v ?? _plotStatusOptions.first,
+              ),
+              if (_plotStatus == 'Other')
+                _field('Specify plot status', _plotStatusOtherCtrl,
+                    hint: 'Describe plot status'),
+            ]),
+
+            _sectionCard('C. Crew - Name of Person Who Did the Work', [
+              _field('12. Compassing / Navigation', _crewNavCtrl,
+                  hint: 'Enter name'),
+              _field('13. Plot laid out by (opt)', _crewLayoutCtrl,
+                  hint: 'Enter name'),
+              _field('14. Tree enumeration (opt)', _crewTreeEnumCtrl,
+                  hint: 'Enter name'),
+              _field('15. Height measurement (opt)', _crewHeightCtrl,
+                  hint: 'Enter name'),
+              _field('16. Bark thickness & other (opt)', _crewBarkCtrl,
+                  hint: 'Enter name'),
+              _field('17. Bamboo enumeration (opt)', _crewBambooEnumCtrl,
+                  hint: 'Enter name'),
+              _field('18. Bamboo weight taken (opt)', _crewBambooWtCtrl,
+                  hint: 'Enter name'),
+              _field('19. Herbs/Shrubs/Climbers/Regen (opt)', _crewHerbsCtrl,
+                  hint: 'Enter name'),
+              _field('20. Soil & Forest floor data (opt)', _crewSoilCtrl,
+                  hint: 'Enter name'),
+            ]),
+
+            if (_isPlotLaidOut)
+              _sectionCard('D. Reference Tree (Plot Laid Out)', [
+                for (int i = 0; i < _refTrees.length; i++)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7FAF7),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFD6E0D6)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Ref. Tree ${i + 1}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: _forestGreen,
+                            fontSize: 13.5,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'NWPC 2023 • Items marked (opt) are optional',
-                        style: TextStyle(fontSize: 12, color: Colors.black54),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Basic Info
-                _sectionCard(
-                  title: 'Basic Details',
-                  children: [
-                    _textField(
-                      label: 'Forest Name',
-                      controller: _forestNameCtrl,
-                      hint: 'Enter forest name',
-                      required: true,
-                    ),
-                    _textField(
-                      label: 'Name of Camp',
-                      controller: _campNameCtrl,
-                      hint: 'Enter camp name',
-                    ),
-                  ],
-                ),
-
-                // Section A: Journey by Vehicle
-                _sectionCard(
-                  title: 'A. Journey by Vehicle',
-                  children: [
-                    _textField(
-                      label: '1. Time left camp (IST)',
-                      controller: _timeLeftCampCtrl,
-                      hint: 'HH:MM hrs',
-                    ),
-                    _twoColRow(
-                      _textField(
-                        label: '2. Distance (km)',
-                        controller: _vehicleDistCtrl,
-                        hint: 'e.g., 12.5',
-                        number: true,
-                      ),
-                      _textField(
-                        label: '3. Time taken (hrs)',
-                        controller: _vehicleTimeCtrl,
-                        hint: 'e.g., 0.75',
-                        number: true,
-                      ),
-                    ),
-                    _fieldLabel('4. Place reached by vehicle (GPS)'),
-                    _twoColRow(
-                      _textField(
-                        label: 'Latitude (N)',
-                        controller: _vehicleLatCtrl,
-                        hint: 'e.g., 15.1394',
-                        number: true,
-                      ),
-                      _textField(
-                        label: 'Longitude (E)',
-                        controller: _vehicleLngCtrl,
-                        hint: 'e.g., 76.9214',
-                        number: true,
-                      ),
-                    ),
-                    _dropdownField(
-                      label: '5. Vehicle used',
-                      value: _vehicleUsed,
-                      items: _vehicleOptions,
-                      onChanged: (val) => setState(() => _vehicleUsed = val!),
-                    ),
-                    if (_vehicleUsed == 'Other')
-                      _textField(
-                        label: 'Specify other vehicle',
-                        controller: _vehicleOtherCtrl,
-                        hint: 'Enter vehicle type',
-                      ),
-                  ],
-                ),
-
-                // Section B: Journey on Foot
-                _sectionCard(
-                  title: 'B. Journey on Foot',
-                  children: [
-                    _textField(
-                      label: '6. Time started on foot to plot centre (IST)',
-                      controller: _timeStartFootCtrl,
-                      hint: 'HH:MM hrs',
-                    ),
-                    _textField(
-                      label: '7. Distance on foot to plot centre (km, 2 dec.)',
-                      controller: _footDistCtrl,
-                      hint: 'e.g., 2.35',
-                      number: true,
-                    ),
-                    _twoColRow(
-                      _textField(
-                        label: '8. Arrival at plot (IST)',
-                        controller: _timeArrivalCtrl,
-                        hint: 'HH:MM hrs',
-                      ),
-                      _textField(
-                        label: '9. Departure (IST)',
-                        controller: _timeDepartureCtrl,
-                        hint: 'HH:MM hrs',
-                      ),
-                    ),
-                    _textField(
-                      label: '10. Time returned to camp (IST)',
-                      controller: _timeReturnCampCtrl,
-                      hint: 'HH:MM hrs',
-                    ),
-                    _dropdownField(
-                      label: '11. Plot status (decides Part D or E)',
-                      value: _plotStatus,
-                      items: _plotStatusOptions,
-                      onChanged: (val) => setState(() => _plotStatus = val!),
-                    ),
-                    if (_plotStatus == 'Other*')
-                      _textField(
-                        label: 'Specify other plot status',
-                        controller: _plotStatusOtherCtrl,
-                        hint: 'Enter plot status',
-                      ),
-                  ],
-                ),
-
-                // Section C: Crew
-                _sectionCard(
-                  title: 'C. Crew - Name of Person Who Did the Work',
-                  children: [
-                    _textField(
-                      label: '12. Compassing / Navigation',
-                      controller: _crewCompassingCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '13. Plot laid out by (opt)',
-                      controller: _crewPlotLaidOutCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '14. Tree enumeration (opt)',
-                      controller: _crewTreeEnumCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '15. Height measurement (opt)',
-                      controller: _crewHeightCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '16. Bark thickness & other measurements (opt)',
-                      controller: _crewBarkCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '17. Bamboo enumeration (opt)',
-                      controller: _crewBambooEnumCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '18. Bamboo weight taken (opt)',
-                      controller: _crewBambooWeightCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '19. Herbs / Shrubs / Climbers / Regen data (opt)',
-                      controller: _crewHerbsCtrl,
-                      hint: 'Enter name',
-                    ),
-                    _textField(
-                      label: '20. Soil & Forest floor data (opt)',
-                      controller: _crewSoilCtrl,
-                      hint: 'Enter name',
-                    ),
-                  ],
-                ),
-
-                // Section D OR E (automatically switches based on Plot Status)
-                if (isPlotLaidOut)
-                  _sectionCard(
-                    title: 'D. Reference Tree (Plot Laid Out)',
-                    children: List.generate(3, (index) {
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF6F8F6),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFD5DED5)),
-                        ),
-                        child: Column(
+                        const SizedBox(height: 10),
+                        Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Ref. Tree ${index + 1}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: primaryGreen,
-                                fontSize: 13,
-                              ),
+                            Expanded(
+                              child: _field('Spp code', _refTrees[i].sppCode,
+                                  hint: 'e.g., 012'),
                             ),
-                            const SizedBox(height: 8),
-                            _twoColRow(
-                              _textField(
-                                label: '30. Spp code',
-                                controller: _refSppCode[index],
-                                hint: 'Code',
-                              ),
-                              _textField(
-                                label: '31. Species name',
-                                controller: _refSpeciesName[index],
-                                hint: 'Species',
-                              ),
-                            ),
-                            _twoColRow(
-                              _textField(
-                                label: '32. Dist. to centre (m)',
-                                controller: _refDistance[index],
-                                hint: '2 dec.',
-                                number: true,
-                              ),
-                              _textField(
-                                label: '33. Bearing (°)',
-                                controller: _refBearing[index],
-                                hint: 'Degrees',
-                                number: true,
-                              ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: _field(
+                                  'Species name', _refTrees[i].speciesName,
+                                  hint: 'e.g., Tectona grandis'),
                             ),
                           ],
                         ),
-                      );
-                    }),
-                  )
-                else
-                  _sectionCard(
-                    title: 'E. Plot Not Laid Out - Place Approached',
-                    children: [
-                      _fieldLabel('21. GPS of place reached'),
-                      _twoColRow(
-                        _textField(
-                          label: 'Latitude (N)',
-                          controller: _reachedLatCtrl,
-                          hint: 'e.g., 15.1394',
-                          number: true,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _field(
+                                  'Dist. to centre (m)', _refTrees[i].distM,
+                                  hint: 'e.g., 4.5',
+                                  type: TextInputType.number),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _field(
+                                  'Bearing (°)', _refTrees[i].bearing,
+                                  hint: '0 - 360',
+                                  type: TextInputType.number),
+                            ),
+                          ],
                         ),
-                        _textField(
-                          label: 'Longitude (E)',
-                          controller: _reachedLngCtrl,
-                          hint: 'e.g., 76.9214',
-                          number: true,
-                        ),
-                      ),
-                      _dropdownField(
-                        label: '22. Reason',
-                        value: _notLaidReason,
-                        items: _reasonOptions,
-                        onChanged: (val) =>
-                            setState(() => _notLaidReason = val!),
-                      ),
-                      if (_notLaidReason == 'Other')
-                        _textField(
-                          label: 'Specify other reason',
-                          controller: _reasonOtherCtrl,
-                          hint: 'Enter reason',
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-
-                // Section F: Crew Leader & Remarks
-                _sectionCard(
-                  title: 'F. Crew Leader & Remarks',
+              ])
+            else
+              _sectionCard('E. If Plot Not Laid Out', [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _textField(
-                      label: '23. Name of the Crew Leader',
-                      controller: _crewLeaderCtrl,
-                      hint: 'Enter crew leader name',
-                      required: true,
+                    Expanded(
+                      child: _field('21. GPS Latitude (N)', _notLaidLatCtrl,
+                          hint: 'e.g., 15.1394', type: TextInputType.number),
                     ),
-                    _textField(
-                      label: '24. Remarks (up to 50 words)',
-                      controller: _remarksCtrl,
-                      hint: 'Enter remarks...',
-                      maxLines: 3,
-                    ),
-                    _textField(
-                      label: 'Date',
-                      controller: _dateCtrl,
-                      hint: 'DD/MM/YYYY',
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _field('GPS Longitude (E)', _notLaidLongCtrl,
+                          hint: 'e.g., 76.9214', type: TextInputType.number),
                     ),
                   ],
                 ),
-
-                const SizedBox(height: 8),
-                ElevatedButton(
-                  onPressed: _submitForm,
-                  child: const Text('Save & Submit Form 1'),
+                _dropdown(
+                  '22. Reason',
+                  _notLaidReason,
+                  _notLaidReasonOptions,
+                  (v) => _notLaidReason = v,
                 ),
-                const SizedBox(height: 24),
+                if (_notLaidReason == 'Other')
+                  _field('Specify reason', _notLaidReasonOtherCtrl,
+                      hint: 'Enter reason'),
+              ]),
+
+            _sectionCard('F. Crew Leader & Remarks', [
+              _field('23. Name of the Crew Leader', _crewLeaderCtrl,
+                  hint: 'Enter crew leader name', required: true),
+              _field('24. Remarks (up to 50 words)', _remarksCtrl,
+                  hint: 'Enter any field observations', maxLines: 3),
+              _field('Date', _dateCtrl, hint: 'DD/MM/YYYY'),
+            ]),
+
+            PhotoAttachmentSection(
+              photoPaths: _photoPaths,
+              onChanged: (paths) => setState(() => _photoPaths = paths),
+            ),
+
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _saveDraft,
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('Save as Draft'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _forestGreen,
+                      side: const BorderSide(color: _forestGreen),
+                      backgroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _submitForm,
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('Save & Submit'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _forestGreen,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --- Simple reusable helpers ---
-
-  Widget _sectionCard({
-    required String title,
-    required List<Widget> children,
-  }) {
-    final primaryGreen = Theme.of(context).colorScheme.primary;
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFD5DED5)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: primaryGreen,
-              ),
-            ),
-            const Divider(height: 20, color: Color(0xFFE3EAE3)),
-            ...children,
+            const SizedBox(height: 24),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _fieldLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-
-  Widget _textField({
-    required String label,
-    required TextEditingController controller,
-    String? hint,
-    bool number = false,
-    bool required = false,
-    int maxLines = 1,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _fieldLabel(label),
-          TextFormField(
-            controller: controller,
-            maxLines: maxLines,
-            keyboardType: number
-                ? const TextInputType.numberWithOptions(decimal: true)
-                : TextInputType.text,
-            decoration: InputDecoration(hintText: hint),
-            validator: required
-                ? (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Required';
-                    }
-                    return null;
-                  }
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dropdownField({
-    required String label,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _fieldLabel(label),
-          DropdownButtonFormField<String>(
-            value: value,
-            isExpanded: true,
-            items: items
-                .map(
-                  (item) => DropdownMenuItem(
-                    value: item,
-                    child: Text(
-                      item,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _twoColRow(Widget left, Widget right) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: left),
-        const SizedBox(width: 10),
-        Expanded(child: right),
-      ],
     );
   }
 }
