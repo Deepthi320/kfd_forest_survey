@@ -347,14 +347,22 @@ class _Form2PageState extends State<Form2Page> {
   }
 
   Future<void> _submitForm() async {
-    if (!_formKey.currentState!.validate()) {
+    final missing = <String>[];
+    if (_rangeCtrl.text.trim().isEmpty) missing.add('Range');
+    if (_forestNameCtrl.text.trim().isEmpty) missing.add('Forest Name');
+
+    if (missing.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all required (*) fields before submitting.'),
+        SnackBar(
+          content: Text('Please fill required (*) fields: ${missing.join(', ')}'),
+          backgroundColor: Colors.red.shade700,
         ),
       );
       return;
     }
+
+    _formKey.currentState?.validate();
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
     await prefs.setString(_statusKey, 'Pending Sync');
@@ -376,6 +384,7 @@ class _Form2PageState extends State<Form2Page> {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: false,
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
             tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
             title: Text(
@@ -784,7 +793,20 @@ class _Form2PageState extends State<Form2Page> {
                 'Natural - seed origin', 'Natural - coppice origin',
                 'Man-made (plantation)', 'Not applicable',
               ], (v) => _standOrigin = v),
-              _label('19. Crop composition (major species)'),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '19. Crop composition (major species)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1F2933),
+                    ),
+                  ),
+                ),
+              ),
               for (final pair in [
                 ['1.', _crop1Name, _crop1Pct],
                 ['2.', _crop2Name, _crop2Pct],
@@ -952,7 +974,20 @@ class _Form2PageState extends State<Form2Page> {
                 onChanged: () {},
               ),
               _calcBadge('Basal area: ${_basalArea.toStringAsFixed(5)} m²/ha'),
-              _label('49. Canopy density by densiometer (%)'),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '49. Canopy density by densiometer (%)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1F2933),
+                    ),
+                  ),
+                ),
+              ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

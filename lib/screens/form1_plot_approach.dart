@@ -241,6 +241,22 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
     }
   }
 
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null) {
+      setState(() {
+        final dd = picked.day.toString().padLeft(2, '0');
+        final mm = picked.month.toString().padLeft(2, '0');
+        _dateCtrl.text = '$dd/$mm/${picked.year}';
+      });
+    }
+  }
+
   Future<void> _saveDraft() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
@@ -252,14 +268,23 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
   }
 
   Future<void> _submitForm() async {
-    if (!_formKey.currentState!.validate()) {
+    final missing = <String>[];
+    if (_forestNameCtrl.text.trim().isEmpty) missing.add('Forest Name');
+    if (_campNameCtrl.text.trim().isEmpty) missing.add('Name of Camp');
+    if (_crewLeaderCtrl.text.trim().isEmpty) missing.add('Name of the Crew Leader');
+
+    if (missing.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all required (*) fields before submitting.'),
+        SnackBar(
+          content: Text('Please fill required (*) fields: ${missing.join(', ')}'),
+          backgroundColor: Colors.red.shade700,
         ),
       );
       return;
     }
+
+    _formKey.currentState?.validate();
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
     await prefs.setString(_statusKey, 'Pending Sync');
@@ -281,6 +306,7 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: false,
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
             tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
             title: Text(
@@ -417,6 +443,48 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
               validator: required
                   ? (v) => (v == null || v.trim().isEmpty) ? 'Required' : null
                   : null,
+            ),
+          ],
+        ),
+      );
+
+  Widget _dateField(String label, TextEditingController ctrl) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(label),
+            TextFormField(
+              controller: ctrl,
+              readOnly: true,
+              onTap: _pickDate,
+              decoration: InputDecoration(
+                hintText: 'Tap to select date',
+                hintStyle: const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+                suffixIcon: const Icon(
+                  Icons.calendar_today_rounded,
+                  color: _forestGreen,
+                  size: 18,
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _forestGreen, width: 1.5),
+                ),
+              ),
             ),
           ],
         ),
@@ -561,14 +629,17 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
                   ),
                 ],
               ),
-              const Padding(
-                padding: EdgeInsets.only(top: 2, bottom: 6),
-                child: Text(
-                  '4. Place reached by vehicle (GPS)',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1F2933),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(top: 2, bottom: 6),
+                  child: Text(
+                    '4. Place reached by vehicle (GPS)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1F2933),
+                    ),
                   ),
                 ),
               ),
@@ -739,7 +810,7 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
                   hint: 'Enter crew leader name', required: true),
               _field('24. Remarks (up to 50 words)', _remarksCtrl,
                   hint: 'Enter any field observations', maxLines: 3),
-              _field('Date', _dateCtrl, hint: 'DD/MM/YYYY'),
+              _dateField('Date', _dateCtrl),
             ]),
 
             PhotoAttachmentSection(

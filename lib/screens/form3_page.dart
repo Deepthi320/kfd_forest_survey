@@ -226,14 +226,22 @@ class _Form3PageState extends State<Form3Page> {
   }
 
   Future<void> _submitForm() async {
-    if (!_formKey.currentState!.validate()) {
+    final missing = <String>[];
+    if (_forestNameCtrl.text.trim().isEmpty) missing.add('Forest name');
+    if (_crewLeaderCtrl.text.trim().isEmpty) missing.add('Crew Leader (name)');
+
+    if (missing.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all required (*) fields before submitting.'),
+        SnackBar(
+          content: Text('Please fill required (*) fields: ${missing.join(', ')}'),
+          backgroundColor: Colors.red.shade700,
         ),
       );
       return;
     }
+
+    _formKey.currentState?.validate();
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
     await prefs.setString(_statusKey, 'Pending Sync');
@@ -255,6 +263,7 @@ class _Form3PageState extends State<Form3Page> {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: false,
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
             tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
             title: Text(

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'form1_plot_approach.dart';
 import 'form2_page.dart';
 import 'form3_page.dart';
+import 'form4_page.dart';
 
 class FormsHubPage extends StatefulWidget {
   final String gridNumber;
@@ -17,8 +18,11 @@ class _FormsHubPageState extends State<FormsHubPage> {
   String? _form1Status;
   String? _form2Status;
   String? _form3Status;
+  String? _form4Status;
   bool _isSyncing = false;
   bool _isSubmittingAll = false;
+
+  static const _formKeys = ['form1', 'form2', 'form3', 'form4'];
 
   @override
   void initState() {
@@ -33,6 +37,7 @@ class _FormsHubPageState extends State<FormsHubPage> {
       _form1Status = prefs.getString('status_form1_${widget.gridNumber}');
       _form2Status = prefs.getString('status_form2_${widget.gridNumber}');
       _form3Status = prefs.getString('status_form3_${widget.gridNumber}');
+      _form4Status = prefs.getString('status_form4_${widget.gridNumber}');
     });
   }
 
@@ -49,16 +54,23 @@ class _FormsHubPageState extends State<FormsHubPage> {
 
   int get _pendingSyncCount {
     int count = 0;
-    if (_isPendingSync(_form1Status)) count++;
-    if (_isPendingSync(_form2Status)) count++;
-    if (_isPendingSync(_form3Status)) count++;
+    for (final s in [
+      _form1Status,
+      _form2Status,
+      _form3Status,
+      _form4Status,
+    ]) {
+      if (_isPendingSync(s)) count++;
+    }
     return count;
   }
 
-  bool get _hasAnyStartedForm =>
-      (_form1Status != null && _form1Status!.isNotEmpty) ||
-      (_form2Status != null && _form2Status!.isNotEmpty) ||
-      (_form3Status != null && _form3Status!.isNotEmpty);
+  bool get _hasAnyStartedForm => [
+        _form1Status,
+        _form2Status,
+        _form3Status,
+        _form4Status,
+      ].any((s) => s != null && s.isNotEmpty);
 
   Future<void> _submitAllForms() async {
     if (!_hasAnyStartedForm) {
@@ -76,7 +88,7 @@ class _FormsHubPageState extends State<FormsHubPage> {
       final grid = widget.gridNumber;
       int updated = 0;
 
-      for (final formKey in ['form1', 'form2', 'form3']) {
+      for (final formKey in _formKeys) {
         final key = 'status_${formKey}_$grid';
         final current = prefs.getString(key);
         if (current != null && current.isNotEmpty && current != 'Synced') {
@@ -127,14 +139,13 @@ class _FormsHubPageState extends State<FormsHubPage> {
 
     setState(() => _isSyncing = true);
     try {
-      // Simulate upload delay until backend API / Firebase endpoint is connected.
       await Future.delayed(const Duration(seconds: 1));
 
       final prefs = await SharedPreferences.getInstance();
       final grid = widget.gridNumber;
       int syncedCount = 0;
 
-      for (final formKey in ['form1', 'form2', 'form3']) {
+      for (final formKey in _formKeys) {
         final key = 'status_${formKey}_$grid';
         final current = prefs.getString(key);
         if (_isPendingSync(current)) {
@@ -149,7 +160,7 @@ class _FormsHubPageState extends State<FormsHubPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Successfully synced $syncedCount form(s) for Grid$grid.',
+            'Successfully synced $syncedCount form(s) for Grid $grid.',
           ),
           backgroundColor: Colors.green.shade700,
         ),
@@ -223,7 +234,6 @@ class _FormsHubPageState extends State<FormsHubPage> {
             ),
             const SizedBox(height: 20),
 
-            // Form 1
             _FormTile(
               title: 'Form 1',
               subtitle: 'Plot Approach & Basic Details',
@@ -235,7 +245,6 @@ class _FormsHubPageState extends State<FormsHubPage> {
             ),
             const SizedBox(height: 12),
 
-            // Form 2
             _FormTile(
               title: 'Form 2',
               subtitle: 'Plot Description (60 m radius)',
@@ -247,7 +256,6 @@ class _FormsHubPageState extends State<FormsHubPage> {
             ),
             const SizedBox(height: 12),
 
-            // Form 3
             _FormTile(
               title: 'Form 3',
               subtitle: 'Plot Enumeration & Sample Tree Form',
@@ -257,9 +265,19 @@ class _FormsHubPageState extends State<FormsHubPage> {
                 Form3Page(gridNumber: widget.gridNumber),
               ),
             ),
+            const SizedBox(height: 12),
+
+            _FormTile(
+              title: 'Form 4',
+              subtitle: 'NTFP & Regeneration Form',
+              icon: Icons.grass_outlined,
+              status: _form4Status,
+              onTap: () => _openForm(
+                Form4Page(gridNumber: widget.gridNumber),
+              ),
+            ),
             const SizedBox(height: 24),
 
-            // Offline Queue Actions (Submit All + Sync Data)
             Row(
               children: [
                 Expanded(
