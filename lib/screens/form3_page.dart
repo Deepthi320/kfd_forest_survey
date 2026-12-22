@@ -9,6 +9,7 @@ class _TreeEntry {
   final TextEditingController speciesName = TextEditingController();
   final TextEditingController sppCode = TextEditingController();
   final TextEditingController diaCm = TextEditingController();
+  final TextEditingController causeOfDeath = TextEditingController();
   final TextEditingController cullPct = TextEditingController();
   final TextEditingController cw1 = TextEditingController();
   final TextEditingController cw2 = TextEditingController();
@@ -18,20 +19,19 @@ class _TreeEntry {
   final TextEditingController dbtMm = TextEditingController();
   final TextEditingController barkVoidPct = TextEditingController();
   final TextEditingController clearBoleHt = TextEditingController();
+  final TextEditingController dominance = TextEditingController();
 
   String status = 'A'; // A = Alive, D = Dead
-  String? causeOfDeath;
   String? decayClass;
   String insect = 'N';
   String disease = 'N';
-  String? dominance;
 
   Map<String, dynamic> toMap() => {
         'speciesName': speciesName.text,
         'sppCode': sppCode.text,
         'diaCm': diaCm.text,
         'status': status,
-        'causeOfDeath': causeOfDeath,
+        'causeOfDeath': causeOfDeath.text,
         'cullPct': cullPct.text,
         'decayClass': decayClass,
         'cw1': cw1.text,
@@ -44,7 +44,7 @@ class _TreeEntry {
         'dbtMm': dbtMm.text,
         'barkVoidPct': barkVoidPct.text,
         'clearBoleHt': clearBoleHt.text,
-        'dominance': dominance,
+        'dominance': dominance.text,
       };
 
   factory _TreeEntry.fromMap(Map<String, dynamic> map) {
@@ -53,7 +53,7 @@ class _TreeEntry {
     t.sppCode.text = map['sppCode'] ?? '';
     t.diaCm.text = map['diaCm'] ?? '';
     t.status = map['status'] ?? 'A';
-    t.causeOfDeath = map['causeOfDeath'];
+    t.causeOfDeath.text = map['causeOfDeath']?.toString() ?? '';
     t.cullPct.text = map['cullPct'] ?? '';
     t.decayClass = map['decayClass'];
     t.cw1.text = map['cw1'] ?? '';
@@ -66,14 +66,15 @@ class _TreeEntry {
     t.dbtMm.text = map['dbtMm'] ?? '';
     t.barkVoidPct.text = map['barkVoidPct'] ?? '';
     t.clearBoleHt.text = map['clearBoleHt'] ?? '';
-    t.dominance = map['dominance'];
+    t.dominance.text = map['dominance']?.toString() ?? '';
     return t;
   }
 
   void dispose() {
     for (final c in [
-      speciesName, sppCode, diaCm, cullPct, cw1, cw2, totalHt,
+      speciesName, sppCode, diaCm, causeOfDeath, cullPct, cw1, cw2, totalHt,
       uncompactedCrown, compactedCrown, dbtMm, barkVoidPct, clearBoleHt,
+      dominance,
     ]) {
       c.dispose();
     }
@@ -116,31 +117,11 @@ class _Form3PageState extends State<Form3Page> {
   String get _draftKey => 'draft_form3_${widget.gridNumber}_$_subPlot';
   String get _statusKey => 'status_form3_${widget.gridNumber}';
 
-  static const _causeOfDeathItems = [
-    'F - Fire',
-    'I - Insect/disease',
-    'W - Wind/storm/flood',
-    'L - Lightning',
-    'C - Cutting/girdling',
-    'N - Natural/old age',
-    'O - Other',
-  ];
-
   static const _decayClassItems = [
     '1 - Sound',
     '2 - Slight decay',
     '3 - Moderate decay',
     '4 - Advanced decay',
-  ];
-
-  static const _dominanceItems = [
-    '1 - Predominant',
-    '2 - Co-dominant',
-    '3 - Dominated',
-    '4 - Suppressed',
-    '5 - Solitary',
-    '6 - Abnormal/damaged',
-    '7 - Dead (utility >70%)',
   ];
 
   @override
@@ -150,6 +131,22 @@ class _Form3PageState extends State<Form3Page> {
     _dateCtrl.text =
         '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
     _loadDraft();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null) {
+      setState(() {
+        final dd = picked.day.toString().padLeft(2, '0');
+        final mm = picked.month.toString().padLeft(2, '0');
+        _dateCtrl.text = '$dd/$mm/${picked.year}';
+      });
+    }
   }
 
   Map<String, dynamic> _toMap() => {
@@ -229,37 +226,38 @@ class _Form3PageState extends State<Form3Page> {
   }
 
   Future<void> _submitForm() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_photoPaths.length < 2) {
+    if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please attach at least 2 photos before submitting.'),
+          content: Text('Please fill all required (*) fields before submitting.'),
         ),
       );
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
-    await prefs.setString(_statusKey, 'Submitted');
+    await prefs.setString(_statusKey, 'Pending Sync');
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Form 3 ($_subPlot) submitted successfully!')),
+      SnackBar(content: Text('Form 3 ($_subPlot) submitted offline (Pending Sync)!')),
     );
     Navigator.pop(context, true);
   }
 
   Widget _sectionCard(String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: _cardBorder),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: false,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: Text(
               title,
               style: const TextStyle(
                 fontSize: 15,
@@ -267,23 +265,47 @@ class _Form3PageState extends State<Form3Page> {
                 color: _forestGreen,
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1, color: Color(0xFFE3EAE3)),
-            ),
-            ...children,
-          ],
+            iconColor: _forestGreen,
+            collapsedIconColor: _forestGreen,
+            children: [
+              const Divider(height: 1, color: Color(0xFFE3EAE3)),
+              const SizedBox(height: 12),
+              ...children,
+            ],
+          ),
         ),
       );
 
-  Widget _label(String text) => Padding(
+  Widget _label(String text, {bool required = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
+        child: RichText(
+          text: TextSpan(
+            text: text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1F2933),
+            ),
+            children: required
+                ? const [
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ]
+                : const [],
+          ),
+        ),
+      );
+
+  Widget _subHeading(String text) => Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 8),
         child: Text(
           text,
           style: const TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF1F2933),
+            fontWeight: FontWeight.w700,
+            color: _forestGreen,
           ),
         ),
       );
@@ -300,7 +322,7 @@ class _Form3PageState extends State<Form3Page> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(label),
+            _label(label, required: required),
             TextFormField(
               controller: ctrl,
               keyboardType: type,
@@ -335,19 +357,63 @@ class _Form3PageState extends State<Form3Page> {
         ),
       );
 
+  Widget _dateField(String label, TextEditingController ctrl) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(label),
+            TextFormField(
+              controller: ctrl,
+              readOnly: true,
+              onTap: _pickDate,
+              decoration: InputDecoration(
+                hintText: 'Select date',
+                hintStyle:
+                    const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+                suffixIcon: const Icon(
+                  Icons.calendar_today_rounded,
+                  color: _forestGreen,
+                  size: 18,
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _forestGreen, width: 1.5),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget _dropdown(
     String label,
     String? value,
     List<String> items,
     ValueChanged<String?> onChanged, {
     String hint = 'Select an option',
+    bool required = false,
   }) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(label),
+            _label(label, required: required),
             DropdownButtonFormField<String>(
               value: value,
               isExpanded: true,
@@ -459,11 +525,10 @@ class _Form3PageState extends State<Form3Page> {
             ],
           ),
           if (t.status == 'D')
-            _dropdown(
-              'Cause of death',
+            _field(
+              'Cause of death (if dead)',
               t.causeOfDeath,
-              _causeOfDeathItems,
-              (v) => t.causeOfDeath = v,
+              hint: 'Enter reason',
             ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,48 +560,38 @@ class _Form3PageState extends State<Form3Page> {
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: _forestGreen,
-                  fontSize: 13,
+                  fontSize: 13.5,
                 ),
               ),
             ),
+            _subHeading('Crown width (m)'),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: _field('CW1 (m)', t.cw1,
+                  child: _field('CW1', t.cw1,
                       hint: 'm', type: TextInputType.number),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: _field('CW2 (m)', t.cw2,
+                  child: _field('CW2', t.cw2,
                       hint: 'm', type: TextInputType.number),
                 ),
               ],
             ),
+            _subHeading('Height (m)'),
+            _field('Total', t.totalHt,
+                hint: 'm', type: TextInputType.number),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: _field('Total Ht (m)', t.totalHt,
+                  child: _field('Uncompacted crown length', t.uncompactedCrown,
                       hint: 'm', type: TextInputType.number),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: _field('Clear bole ht (m)', t.clearBoleHt,
-                      hint: 'm', type: TextInputType.number),
-                ),
-              ],
-            ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _field('Uncomp. crown (m)', t.uncompactedCrown,
-                      hint: 'm', type: TextInputType.number),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _field('Comp. crown (m)', t.compactedCrown,
+                  child: _field('Compacted crown length', t.compactedCrown,
                       hint: 'm', type: TextInputType.number),
                 ),
               ],
@@ -569,11 +624,12 @@ class _Form3PageState extends State<Form3Page> {
                 ),
               ],
             ),
-            _dropdown(
+            _field('Clear bole ht (m)', t.clearBoleHt,
+                hint: 'm', type: TextInputType.number),
+            _field(
               'Dominance',
               t.dominance,
-              _dominanceItems,
-              (v) => t.dominance = v,
+              hint: 'Enter dominance',
             ),
           ],
         ],
@@ -631,7 +687,7 @@ class _Form3PageState extends State<Form3Page> {
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    'NWPC 2023 • 8 m radius sub-plot (trees ≥10 cm DBH)',
+                    'NWPC 2023 • Fields marked * are compulsory',
                     style: TextStyle(fontSize: 12, color: Color(0xFF4B5E4B)),
                   ),
                 ],
@@ -791,7 +847,7 @@ class _Form3PageState extends State<Form3Page> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: _field('Date', _dateCtrl, hint: 'DD/MM/YYYY'),
+                    child: _dateField('Date', _dateCtrl),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

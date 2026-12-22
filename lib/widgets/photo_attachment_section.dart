@@ -44,7 +44,7 @@ class PhotoAttachmentSection extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Attach 2–3 clear photos from Camera or Gallery.',
+              'Optional: Attach up to 3 clear photos from Camera or Gallery.',
               style: TextStyle(fontSize: 12, color: Colors.black54),
             ),
             const SizedBox(height: 12),

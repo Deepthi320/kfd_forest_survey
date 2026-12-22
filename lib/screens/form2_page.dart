@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/photo_attachment_section.dart';
 
@@ -144,6 +145,23 @@ class _Form2PageState extends State<Form2Page> {
     ].map((e) => double.tryParse(e.trim())).whereType<double>().toList();
     if (vals.isEmpty) return 0;
     return vals.reduce((a, b) => a + b) / vals.length;
+  }
+
+  Future<void> _pickSurveyDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null) {
+      setState(() {
+        final dd = picked.day.toString().padLeft(2, '0');
+        final mm = picked.month.toString().padLeft(2, '0');
+        final yy = picked.year.toString().substring(2);
+        _surveyDateCtrl.text = '$dd/$mm/$yy';
+      });
+    }
   }
 
   Map<String, dynamic> _toMap() => {
@@ -329,37 +347,38 @@ class _Form2PageState extends State<Form2Page> {
   }
 
   Future<void> _submitForm() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_photoPaths.length < 2) {
+    if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please attach at least 2 photos before submitting.'),
+          content: Text('Please fill all required (*) fields before submitting.'),
         ),
       );
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
-    await prefs.setString(_statusKey, 'Submitted');
+    await prefs.setString(_statusKey, 'Pending Sync');
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Form 2 submitted successfully!')),
+      const SnackBar(content: Text('Form 2 submitted offline (Pending Sync)!')),
     );
     Navigator.pop(context, true);
   }
 
   Widget _sectionCard(String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: _cardBorder),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: false,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: Text(
               title,
               style: const TextStyle(
                 fontSize: 15,
@@ -367,23 +386,35 @@ class _Form2PageState extends State<Form2Page> {
                 color: _forestGreen,
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1, color: Color(0xFFE3EAE3)),
-            ),
-            ...children,
-          ],
+            iconColor: _forestGreen,
+            collapsedIconColor: _forestGreen,
+            children: [
+              const Divider(height: 1, color: Color(0xFFE3EAE3)),
+              const SizedBox(height: 12),
+              ...children,
+            ],
+          ),
         ),
       );
 
-  Widget _label(String text) => Padding(
+  Widget _label(String text, {bool required = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF1F2933),
+        child: RichText(
+          text: TextSpan(
+            text: text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1F2933),
+            ),
+            children: required
+                ? const [
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ]
+                : const [],
           ),
         ),
       );
@@ -412,6 +443,8 @@ class _Form2PageState extends State<Form2Page> {
     TextEditingController ctrl, {
     TextInputType type = TextInputType.text,
     bool required = false,
+    bool digitsOnly = false,
+    int? maxLength,
     int maxLines = 1,
     String? hint,
     VoidCallback? onChanged,
@@ -421,15 +454,24 @@ class _Form2PageState extends State<Form2Page> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(label),
+            _label(label, required: required),
             TextFormField(
               controller: ctrl,
               keyboardType: type,
+              maxLength: maxLength,
               maxLines: maxLines,
+              inputFormatters: [
+                if (digitsOnly)
+                  FilteringTextInputFormatter.digitsOnly
+                else if (type == TextInputType.number)
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
               onChanged: onChanged == null ? null : (_) => setState(onChanged),
               decoration: InputDecoration(
                 hintText: hint,
-                hintStyle: const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+                counterText: '',
+                hintStyle:
+                    const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
                 filled: true,
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(
@@ -457,19 +499,63 @@ class _Form2PageState extends State<Form2Page> {
         ),
       );
 
+  Widget _dateField(String label, TextEditingController ctrl) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(label),
+            TextFormField(
+              controller: ctrl,
+              readOnly: true,
+              onTap: _pickSurveyDate,
+              decoration: InputDecoration(
+                hintText: 'Tap to select date',
+                hintStyle:
+                    const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+                suffixIcon: const Icon(
+                  Icons.calendar_today_rounded,
+                  color: _forestGreen,
+                  size: 18,
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _forestGreen, width: 1.5),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget _dropdown(
     String label,
     String? value,
     List<String> items,
     ValueChanged<String?> onChanged, {
     String hint = 'Select an option',
+    bool required = false,
   }) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(label),
+            _label(label, required: required),
             DropdownButtonFormField<String>(
               value: value,
               isExpanded: true,
@@ -562,7 +648,7 @@ class _Form2PageState extends State<Form2Page> {
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    'NWPC 2023 • 60 m radius plot (1.13 ha)',
+                    'NWPC 2023 • Fields marked * are compulsory',
                     style: TextStyle(fontSize: 12, color: Color(0xFF4B5E4B)),
                   ),
                 ],
@@ -624,11 +710,17 @@ class _Form2PageState extends State<Form2Page> {
               _dropdown('5. General topography', _topography, const [
                 'Flat', 'Gently rolling', 'Hilly', 'Very hilly',
               ], (v) => _topography = v),
-              _field('Clinometer reading (%)', _clinometerCtrl,
-                  hint: 'e.g., 15', type: TextInputType.number),
               _dropdown('6. Slope', _slope, const [
                 'Flat (0-3°)', 'Gentle (4-15°)', 'Steep (16-40°)', 'Very steep (>40°)',
               ], (v) => _slope = v),
+              _field(
+                'Clinometer reading: % (3 digits)',
+                _clinometerCtrl,
+                hint: 'e.g., 015',
+                type: TextInputType.number,
+                digitsOnly: true,
+                maxLength: 3,
+              ),
               _dropdown('7. Position on slope', _slopePosition, const [
                 'Ridge top', 'Plateau', 'Upper 1/3 of slope', 'Middle 1/3 of slope',
                 'Lower 1/3 of slope', 'Valley bottom', 'Flat land',
@@ -746,8 +838,8 @@ class _Form2PageState extends State<Form2Page> {
                 'Adequate', 'Inadequate', 'Absent',
               ], (v) => _regenIntensity = v),
               _field('24. Regen species 1', _regenSpp1Ctrl, hint: 'Species name'),
-              _field('24. Regen species 2', _regenSpp2Ctrl, hint: 'Species name'),
-              _field('24. Regen species 3', _regenSpp3Ctrl, hint: 'Species name'),
+              _field('Regen species 2', _regenSpp2Ctrl, hint: 'Species name'),
+              _field('Regen species 3', _regenSpp3Ctrl, hint: 'Species name'),
               _dropdown('25. Injuries due to girdling', _girdling,
                   const ['Heavy', 'Moderate', 'Mild/Light', 'Nil (not seen)'],
                   (v) => _girdling = v),
@@ -819,11 +911,11 @@ class _Form2PageState extends State<Form2Page> {
                 'Plantable', 'Un-plantable (slope >40° or soil <20 cm)',
                 'Not applicable (density ≥40%)',
               ], (v) => _plantationPotential = v),
-              _field('Nearest motorable road (name/type)', _nearestRoadCtrl,
-                  hint: 'Enter road name or type'),
               _dropdown('41. Distance from road (km)', _roadDistance, const [
                 '<1', '1-3', '3-5', '5-7', '7-10', '10-15', '>15 (NA)',
               ], (v) => _roadDistance = v),
+              _field('Nearest motorable road (name/type)', _nearestRoadCtrl,
+                  hint: 'Enter road name or type'),
               _dropdown('42. Water bodies in vicinity', _waterBody, const [
                 'River', 'Perennial stream', 'Seasonal stream / nala',
                 'Pond/tank', 'Check dam/waterhole', 'Lake/reservoir',
@@ -850,10 +942,15 @@ class _Form2PageState extends State<Form2Page> {
               _dropdown('46. Natural calamity', _naturalCalamity, const [
                 'Heavily degraded', 'Moderately degraded', 'Mildly degraded', 'Not degraded',
               ], (v) => _naturalCalamity = v),
-              _field('47. Date of survey (dd/mm/yy)', _surveyDateCtrl,
-                  hint: 'DD/MM/YY'),
-              _field("48. No. of 'in' trees counted (BAF 1.5)", _inTreesCtrl,
-                  hint: 'e.g., 12', type: TextInputType.number, onChanged: () {}),
+              _dateField('47. Date of survey (dd/mm/yy)', _surveyDateCtrl),
+              _field(
+                "48. No. of 'in' trees counted (BAF 1.5)",
+                _inTreesCtrl,
+                hint: 'e.g., 12',
+                type: TextInputType.number,
+                digitsOnly: true,
+                onChanged: () {},
+              ),
               _calcBadge('Basal area: ${_basalArea.toStringAsFixed(5)} m²/ha'),
               _label('49. Canopy density by densiometer (%)'),
               Row(

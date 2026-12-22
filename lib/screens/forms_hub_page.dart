@@ -1,8 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'form1_plot_approach.dart';
 import 'form2_page.dart';
@@ -21,7 +17,8 @@ class _FormsHubPageState extends State<FormsHubPage> {
   String? _form1Status;
   String? _form2Status;
   String? _form3Status;
-  bool _isExporting = false;
+  bool _isSyncing = false;
+  bool _isSubmittingAll = false;
 
   @override
   void initState() {
@@ -47,110 +44,130 @@ class _FormsHubPageState extends State<FormsHubPage> {
     _loadStatuses();
   }
 
-  String _escapeCsv(String value) {
-    final escaped = value.replaceAll('"', '""');
-    if (escaped.contains(',') || escaped.contains('\n') || escaped.contains('"')) {
-      return '"$escaped"';
+  bool _isPendingSync(String? status) =>
+      status == 'Pending Sync' || status == 'Submitted';
+
+  int get _pendingSyncCount {
+    int count = 0;
+    if (_isPendingSync(_form1Status)) count++;
+    if (_isPendingSync(_form2Status)) count++;
+    if (_isPendingSync(_form3Status)) count++;
+    return count;
+  }
+
+  bool get _hasAnyStartedForm =>
+      (_form1Status != null && _form1Status!.isNotEmpty) ||
+      (_form2Status != null && _form2Status!.isNotEmpty) ||
+      (_form3Status != null && _form3Status!.isNotEmpty);
+
+  Future<void> _submitAllForms() async {
+    if (!_hasAnyStartedForm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please fill and save at least one form before submitting.'),
+        ),
+      );
+      return;
     }
-    return escaped;
-  }
 
-  void _addMapRows(List<String> rows, String section, Map<String, dynamic> map) {
-    map.forEach((key, value) {
-      if (value is List) {
-        if (value.isEmpty) return;
-        if (value.first is Map) {
-          for (int i = 0; i < value.length; i++) {
-            final item = value[i] as Map<String, dynamic>;
-            item.forEach((subKey, subVal) {
-              rows.add([
-                _escapeCsv(section),
-                _escapeCsv('${key}_${i + 1}.$subKey'),
-                _escapeCsv(subVal?.toString() ?? ''),
-              ].join(','));
-            });
-          }
-        } else {
-          rows.add([
-            _escapeCsv(section),
-            _escapeCsv(key),
-            _escapeCsv(value.join(' | ')),
-          ].join(','));
-        }
-      } else {
-        rows.add([
-          _escapeCsv(section),
-          _escapeCsv(key),
-          _escapeCsv(value?.toString() ?? ''),
-        ].join(','));
-      }
-    });
-  }
-
-  Future<void> _exportCsv() async {
-    setState(() => _isExporting = true);
+    setState(() => _isSubmittingAll = true);
     try {
       final prefs = await SharedPreferences.getInstance();
       final grid = widget.gridNumber;
-      final draftKeys = prefs
-          .getKeys()
-          .where((k) => k.startsWith('draft_') && k.contains(grid))
-          .toList()
-        ..sort();
+      int updated = 0;
 
-      if (draftKeys.isEmpty) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No saved drafts or submissions found for this grid.'),
-          ),
-        );
-        return;
-      }
-
-      final rows = <String>[
-        'Grid,Form / Sub-plot,Field,Value',
-      ];
-
-      for (final key in draftKeys) {
-        final raw = prefs.getString(key);
-        if (raw == null || raw.isEmpty) continue;
-        final section = key.replaceFirst('draft_', '');
-        final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) {
-          final sectionRows = <String>[];
-          _addMapRows(sectionRows, section, decoded);
-          for (final r in sectionRows) {
-            rows.add('${_escapeCsv(grid)},$r');
-          }
+      for (final formKey in ['form1', 'form2', 'form3']) {
+        final key = 'status_${formKey}_$grid';
+        final current = prefs.getString(key);
+        if (current != null && current.isNotEmpty && current != 'Synced') {
+          await prefs.setString(key, 'Pending Sync');
+          updated++;
         }
       }
 
-      final dir = await getTemporaryDirectory();
-      final safeGrid = grid.replaceAll(RegExp(r'[^\w\-]'), '_');
-      final file = File('${dir.path}/KFD_Survey_$safeGrid.csv');
-      await file.writeAsString(rows.join('\n'));
+      await _loadStatuses();
+      if (!mounted) return;
 
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path, mimeType: 'text/csv')],
-          subject: 'KFD Forest Survey - $grid',
-          text: 'Survey CSV export for Grid $grid',
+      if (updated > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '$updated form(s) submitted offline and marked Pending Sync.',
+            ),
+            backgroundColor: Colors.green.shade700,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('All saved forms are already synced.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Submit failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmittingAll = false);
+    }
+  }
+
+  Future<void> _syncData() async {
+    final pending = _pendingSyncCount;
+    if (pending == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No pending forms to sync. Submit forms first.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSyncing = true);
+    try {
+      // Simulate upload delay until backend API / Firebase endpoint is connected.
+      await Future.delayed(const Duration(seconds: 1));
+
+      final prefs = await SharedPreferences.getInstance();
+      final grid = widget.gridNumber;
+      int syncedCount = 0;
+
+      for (final formKey in ['form1', 'form2', 'form3']) {
+        final key = 'status_${formKey}_$grid';
+        final current = prefs.getString(key);
+        if (_isPendingSync(current)) {
+          await prefs.setString(key, 'Synced');
+          syncedCount++;
+        }
+      }
+
+      await _loadStatuses();
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Successfully synced $syncedCount form(s) for Grid$grid.',
+          ),
+          backgroundColor: Colors.green.shade700,
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $e')),
+        SnackBar(content: Text('Sync failed: $e')),
       );
     } finally {
-      if (mounted) setState(() => _isExporting = false);
+      if (mounted) setState(() => _isSyncing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final primaryGreen = Theme.of(context).colorScheme.primary;
+    final pendingCount = _pendingSyncCount;
 
     return Scaffold(
       appBar: AppBar(
@@ -172,14 +189,35 @@ class _FormsHubPageState extends State<FormsHubPage> {
                 children: [
                   Icon(Icons.grid_view_rounded, color: primaryGreen),
                   const SizedBox(width: 10),
-                  Text(
-                    'Active Grid: ${widget.gridNumber}',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: primaryGreen,
+                  Expanded(
+                    child: Text(
+                      'Active Grid: ${widget.gridNumber}',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: primaryGreen,
+                      ),
                     ),
                   ),
+                  if (pendingCount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '$pendingCount pending',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.orange.shade900,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -221,30 +259,74 @@ class _FormsHubPageState extends State<FormsHubPage> {
             ),
             const SizedBox(height: 24),
 
-            // Export CSV Button
-            ElevatedButton.icon(
-              onPressed: _isExporting ? null : _exportCsv,
-              icon: _isExporting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+            // Offline Queue Actions (Submit All + Sync Data)
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _isSubmittingAll || _isSyncing
+                        ? null
+                        : _submitAllForms,
+                    icon: _isSubmittingAll
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_circle_outline),
+                    label: Text(
+                      _isSubmittingAll ? 'Submitting...' : 'Submit All',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primaryGreen,
+                      side: BorderSide(color: primaryGreen, width: 1.5),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                    )
-                  : const Icon(Icons.file_download_outlined),
-              label: Text(
-                _isExporting ? 'Exporting...' : 'Export Survey Data (CSV)',
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryGreen,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _isSyncing || _isSubmittingAll
+                        ? null
+                        : _syncData,
+                    icon: _isSyncing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.sync_rounded),
+                    label: Text(
+                      _isSyncing
+                          ? 'Syncing...'
+                          : pendingCount > 0
+                              ? 'Sync ($pendingCount)'
+                              : 'Sync Data',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryGreen,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Save or submit forms offline in the field. Tap Sync Data when internet is available.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.black54),
             ),
           ],
         ),
@@ -271,8 +353,29 @@ class _FormTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primaryGreen = Theme.of(context).colorScheme.primary;
-    final isSubmitted = status == 'Submitted';
-    final isDraft = status == 'Draft';
+    final hasStatus = status != null && status!.isNotEmpty;
+
+    Color badgeBg;
+    Color badgeText;
+
+    switch (status) {
+      case 'Synced':
+        badgeBg = Colors.green.shade100;
+        badgeText = Colors.green.shade800;
+        break;
+      case 'Pending Sync':
+      case 'Submitted':
+        badgeBg = Colors.orange.shade100;
+        badgeText = Colors.orange.shade900;
+        break;
+      case 'Draft':
+        badgeBg = Colors.amber.shade100;
+        badgeText = Colors.amber.shade900;
+        break;
+      default:
+        badgeBg = Colors.grey.shade200;
+        badgeText = Colors.grey.shade700;
+    }
 
     return Card(
       color: Colors.white,
@@ -296,14 +399,12 @@ class _FormTile extends StatelessWidget {
                 color: Colors.black87,
               ),
             ),
-            if (isSubmitted || isDraft) ...[
+            if (hasStatus) ...[
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: isSubmitted
-                      ? Colors.green.shade100
-                      : Colors.amber.shade100,
+                  color: badgeBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -311,9 +412,7 @@ class _FormTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: isSubmitted
-                        ? Colors.green.shade800
-                        : Colors.amber.shade900,
+                    color: badgeText,
                   ),
                 ),
               ),

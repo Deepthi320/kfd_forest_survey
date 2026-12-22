@@ -72,7 +72,7 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
   String _plotStatus = 'Visited - plot laid out, all data collected';
   final _plotStatusOtherCtrl = TextEditingController();
 
-  // C. Crew (opt)
+  // C. Crew
   final _crewNavCtrl = TextEditingController();
   final _crewLayoutCtrl = TextEditingController();
   final _crewTreeEnumCtrl = TextEditingController();
@@ -227,6 +227,20 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
     });
   }
 
+  Future<void> _pickTime(TextEditingController ctrl) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
+    if (picked != null) {
+      final hh = picked.hour.toString().padLeft(2, '0');
+      final mm = picked.minute.toString().padLeft(2, '0');
+      setState(() {
+        ctrl.text = '$hh:$mm hrs';
+      });
+    }
+  }
+
   Future<void> _saveDraft() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
@@ -238,37 +252,38 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
   }
 
   Future<void> _submitForm() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_photoPaths.length < 2) {
+    if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please attach at least 2 photos before submitting.'),
+          content: Text('Please fill all required (*) fields before submitting.'),
         ),
       );
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_draftKey, jsonEncode(_toMap()));
-    await prefs.setString(_statusKey, 'Submitted');
+    await prefs.setString(_statusKey, 'Pending Sync');
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Form 1 submitted successfully!')),
+      const SnackBar(content: Text('Form 1 submitted offline (Pending Sync)!')),
     );
     Navigator.pop(context, true);
   }
 
   Widget _sectionCard(String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: _cardBorder),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: false,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: Text(
               title,
               style: const TextStyle(
                 fontSize: 15,
@@ -276,23 +291,35 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
                 color: _forestGreen,
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1, color: Color(0xFFE3EAE3)),
-            ),
-            ...children,
-          ],
+            iconColor: _forestGreen,
+            collapsedIconColor: _forestGreen,
+            children: [
+              const Divider(height: 1, color: Color(0xFFE3EAE3)),
+              const SizedBox(height: 12),
+              ...children,
+            ],
+          ),
         ),
       );
 
-  Widget _label(String text) => Padding(
+  Widget _label(String text, {bool required = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF1F2933),
+        child: RichText(
+          text: TextSpan(
+            text: text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1F2933),
+            ),
+            children: required
+                ? const [
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ]
+                : const [],
           ),
         ),
       );
@@ -310,7 +337,7 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(label),
+            _label(label, required: required),
             TextFormField(
               controller: ctrl,
               keyboardType: type,
@@ -345,19 +372,70 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
         ),
       );
 
-  Widget _dropdown(
+  Widget _timeField(
     String label,
-    String? value,
-    List<String> items,
-    ValueChanged<String?> onChanged, {
-    String hint = 'Select an option',
+    TextEditingController ctrl, {
+    bool required = false,
+    String hint = 'Tap to select time',
   }) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(label),
+            _label(label, required: required),
+            TextFormField(
+              controller: ctrl,
+              readOnly: true,
+              onTap: () => _pickTime(ctrl),
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: const TextStyle(color: Color(0xFF7B8794), fontSize: 14),
+                suffixIcon: const Icon(
+                  Icons.access_time_rounded,
+                  color: _forestGreen,
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD2D9)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _forestGreen, width: 1.5),
+                ),
+              ),
+              validator: required
+                  ? (v) => (v == null || v.trim().isEmpty) ? 'Required' : null
+                  : null,
+            ),
+          ],
+        ),
+      );
+
+  Widget _dropdown(
+    String label,
+    String? value,
+    List<String> items,
+    ValueChanged<String?> onChanged, {
+    String hint = 'Select an option',
+    bool required = false,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(label, required: required),
             DropdownButtonFormField<String>(
               value: value,
               isExpanded: true,
@@ -453,7 +531,7 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    'NWPC 2023 • Items marked (opt) are optional',
+                    'NWPC 2023 • Fields marked * are compulsory',
                     style: TextStyle(fontSize: 12, color: Color(0xFF4B5E4B)),
                   ),
                 ],
@@ -468,8 +546,7 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
             ]),
 
             _sectionCard('A. Journey by Vehicle', [
-              _field('1. Time left camp (IST)', _vehStartTimeCtrl,
-                  hint: 'HH:MM hrs'),
+              _timeField('1. Time left camp (IST)', _vehStartTimeCtrl),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -521,26 +598,22 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
             ]),
 
             _sectionCard('B. Journey on Foot', [
-              _field('6. Time started on foot (IST)', _footStartTimeCtrl,
-                  hint: 'HH:MM hrs'),
+              _timeField('6. Time started on foot (IST)', _footStartTimeCtrl),
               _field('7. Distance on foot (km, 2 dec.)', _footDistCtrl,
                   hint: 'e.g., 2.45', type: TextInputType.number),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: _field('8. Arrival at plot (IST)', _plotArrivalCtrl,
-                        hint: 'HH:MM hrs'),
+                    child: _timeField('8. Arrival at plot (IST)', _plotArrivalCtrl),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _field('9. Departure (IST)', _plotDepartureCtrl,
-                        hint: 'HH:MM hrs'),
+                    child: _timeField('9. Departure (IST)', _plotDepartureCtrl),
                   ),
                 ],
               ),
-              _field('10. Time returned to camp (IST)', _campReturnCtrl,
-                  hint: 'HH:MM hrs'),
+              _timeField('10. Time returned to camp (IST)', _campReturnCtrl),
               _dropdown(
                 '11. Plot status (decides Part D or E)',
                 _plotStatus,
@@ -555,21 +628,21 @@ class _Form1PlotApproachPageState extends State<Form1PlotApproachPage> {
             _sectionCard('C. Crew - Name of Person Who Did the Work', [
               _field('12. Compassing / Navigation', _crewNavCtrl,
                   hint: 'Enter name'),
-              _field('13. Plot laid out by (opt)', _crewLayoutCtrl,
+              _field('13. Plot laid out by', _crewLayoutCtrl,
                   hint: 'Enter name'),
-              _field('14. Tree enumeration (opt)', _crewTreeEnumCtrl,
+              _field('14. Tree enumeration', _crewTreeEnumCtrl,
                   hint: 'Enter name'),
-              _field('15. Height measurement (opt)', _crewHeightCtrl,
+              _field('15. Height measurement', _crewHeightCtrl,
                   hint: 'Enter name'),
-              _field('16. Bark thickness & other (opt)', _crewBarkCtrl,
+              _field('16. Bark thickness & other', _crewBarkCtrl,
                   hint: 'Enter name'),
-              _field('17. Bamboo enumeration (opt)', _crewBambooEnumCtrl,
+              _field('17. Bamboo enumeration', _crewBambooEnumCtrl,
                   hint: 'Enter name'),
-              _field('18. Bamboo weight taken (opt)', _crewBambooWtCtrl,
+              _field('18. Bamboo weight taken', _crewBambooWtCtrl,
                   hint: 'Enter name'),
-              _field('19. Herbs/Shrubs/Climbers/Regen (opt)', _crewHerbsCtrl,
+              _field('19. Herbs/Shrubs/Climbers/Regen', _crewHerbsCtrl,
                   hint: 'Enter name'),
-              _field('20. Soil & Forest floor data (opt)', _crewSoilCtrl,
+              _field('20. Soil & Forest floor data', _crewSoilCtrl,
                   hint: 'Enter name'),
             ]),
 
