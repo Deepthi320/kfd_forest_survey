@@ -4,6 +4,11 @@ import 'form1_plot_approach.dart';
 import 'form2_page.dart';
 import 'form3_page.dart';
 import 'form4_page.dart';
+import 'form5_page.dart';
+import 'form6_page.dart';
+import 'form7_page.dart';
+import 'form8_page.dart';
+import 'form9_page.dart';
 
 class FormsHubPage extends StatefulWidget {
   final String gridNumber;
@@ -19,10 +24,25 @@ class _FormsHubPageState extends State<FormsHubPage> {
   String? _form2Status;
   String? _form3Status;
   String? _form4Status;
+  String? _form5Status;
+  String? _form6Status;
+  String? _form7Status;
+  String? _form8Status;
+  String? _form9Status;
   bool _isSyncing = false;
   bool _isSubmittingAll = false;
 
-  static const _formKeys = ['form1', 'form2', 'form3', 'form4'];
+  static const _formKeys = [
+    'form1',
+    'form2',
+    'form3',
+    'form4',
+    'form5',
+    'form6',
+    'form7',
+    'form8',
+    'form9',
+  ];
 
   @override
   void initState() {
@@ -38,6 +58,11 @@ class _FormsHubPageState extends State<FormsHubPage> {
       _form2Status = prefs.getString('status_form2_${widget.gridNumber}');
       _form3Status = prefs.getString('status_form3_${widget.gridNumber}');
       _form4Status = prefs.getString('status_form4_${widget.gridNumber}');
+      _form5Status = prefs.getString('status_form5_${widget.gridNumber}');
+      _form6Status = prefs.getString('status_form6_${widget.gridNumber}');
+      _form7Status = prefs.getString('status_form7_${widget.gridNumber}');
+      _form8Status = prefs.getString('status_form8_${widget.gridNumber}');
+      _form9Status = prefs.getString('status_form9_${widget.gridNumber}');
     });
   }
 
@@ -59,6 +84,11 @@ class _FormsHubPageState extends State<FormsHubPage> {
       _form2Status,
       _form3Status,
       _form4Status,
+      _form5Status,
+      _form6Status,
+      _form7Status,
+      _form8Status,
+      _form9Status,
     ]) {
       if (_isPendingSync(s)) count++;
     }
@@ -70,6 +100,11 @@ class _FormsHubPageState extends State<FormsHubPage> {
         _form2Status,
         _form3Status,
         _form4Status,
+        _form5Status,
+        _form6Status,
+        _form7Status,
+        _form8Status,
+        _form9Status,
       ].any((s) => s != null && s.isNotEmpty);
 
   Future<void> _submitAllForms() async {
@@ -274,6 +309,61 @@ class _FormsHubPageState extends State<FormsHubPage> {
               status: _form4Status,
               onTap: () => _openForm(
                 Form4Page(gridNumber: widget.gridNumber),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _FormTile(
+              title: 'Form 5',
+              subtitle: 'Shrubs, Climbers & Herbs Biomass',
+              icon: Icons.eco_outlined,
+              status: _form5Status,
+              onTap: () => _openForm(
+                Form5Page(gridNumber: widget.gridNumber),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _FormTile(
+              title: 'Form 6',
+              subtitle: 'Stump, Dead Wood & Woody Litter',
+              icon: Icons.forest_outlined,
+              status: _form6Status,
+              onTap: () => _openForm(
+                Form6Page(gridNumber: widget.gridNumber),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _FormTile(
+              title: 'Form 7',
+              subtitle: 'Soil & Forest Floor Carbon',
+              icon: Icons.layers_outlined,
+              status: _form7Status,
+              onTap: () => _openForm(
+                Form7Page(gridNumber: widget.gridNumber),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _FormTile(
+              title: 'Form 8',
+              subtitle: 'Bamboo (Non-Clump Forming)',
+              icon: Icons.nature_outlined,
+              status: _form8Status,
+              onTap: () => _openForm(
+                Form8Page(gridNumber: widget.gridNumber),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _FormTile(
+              title: 'Form 9',
+              subtitle: 'Bamboo Clump Analysis',
+              icon: Icons.park_outlined,
+              status: _form9Status,
+              onTap: () => _openForm(
+                Form9Page(gridNumber: widget.gridNumber),
               ),
             ),
             const SizedBox(height: 24),

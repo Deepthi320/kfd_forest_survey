@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'grid_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -103,8 +104,13 @@ class _LoginPageState extends State<LoginPage> {
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
+                    maxLength: 8,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(8),
+                    ],
                     decoration: InputDecoration(
                       hintText: 'Enter password',
+                      counterText: '',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -122,6 +128,9 @@ class _LoginPageState extends State<LoginPage> {
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'Please enter your password';
+                      }
+                      if (value.length > 8) {
+                        return 'Maximum 8 characters allowed';
                       }
                       return null;
                     },
